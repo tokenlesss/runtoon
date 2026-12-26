@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:; media-src blob:">
+<title>Agent run, step by step</title>
+<style>
+:root{--ink:#1d2742;--soft:#4c5876;--line:#c9d3e6;--page:#eef4f8;--card:#fff;--hi:#ffe9a6;--bad:#c4252a;--good:#1c7a50}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.note{background:var(--ink);color:#fff;padding:10px 20px;text-align:center}
+main{max-width:1180px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#film svg{width:100%;height:auto;display:block}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:2px solid var(--ink);border-radius:10px;padding:8px 14px;cursor:pointer}
+button.main{background:var(--ink);color:#fff;min-width:96px}
+button:hover{background:var(--hi);color:var(--ink)}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:3px solid #2b5be0;outline-offset:2px}
+input[type=range]{flex:1 1 160px;accent-color:var(--ink);min-height:24px}
+label{display:inline-flex;gap:6px;align-items:center}
+select{font:inherit;padding:6px;border:2px solid var(--ink);border-radius:8px;background:var(--card);color:var(--ink)}
+.run:not([hidden]){display:grid;grid-template-columns:minmax(220px,320px) minmax(0,1fr);gap:16px;align-items:start}
+ol{list-style:none;margin:0;padding:0;max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+li button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:500;padding:10px 14px}
+li button[aria-current=step]{background:var(--hi)}
+li small{display:block;color:var(--soft);font-weight:400;overflow-wrap:anywhere}
+article{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:16px 20px;min-width:0}
+h1{font-size:22px;margin:0}h2{font-size:20px;margin:0 0 4px}h3{font-size:15px;margin:18px 0 4px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:12px;background:var(--page);border-radius:8px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;max-height:360px;overflow:auto}
+.muted{color:var(--soft);margin:0}.bad{color:var(--bad)}.good{color:var(--good)}
+@media (max-width:760px){.run:not([hidden]){grid-template-columns:minmax(0,1fr)}ol{max-height:240px}}
+</style>
+<body>
+<p class="note" id="note" style="margin:0"><strong>Only for you.</strong> This page holds everything that was said in this run. To share the run, use the picture: it has none of that text in it.</p>
+<main>
+<h1 id="title"></h1>
+<div id="film">__SVG__</div>
+<div class="bar" role="group" aria-label="Player">
+<button class="main" id="play">Pause</button>
+<input type="range" id="seek" min="0" step="0.01" aria-label="Moment in the cartoon">
+<label>Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+<button class="bad" id="wrong" hidden></button>
+<button id="svg">Save picture to share</button>
+<button id="video">Save video to share</button>
+<span id="status" role="status" class="muted"></span>
+</div>
+<div class="run" id="run">
+<ol id="steps" aria-label="Steps"></ol>
+<article id="detail" aria-live="off"></article>
+</div>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const data = JSON.parse($("data").textContent);
+const picture = document.querySelector("#film svg");
+const original = new XMLSerializer().serializeToString(picture);
+// The picture stands still for people who ask for less motion. Here they have a Play button instead.
+for (const { sheet } of picture.querySelectorAll("style")) for (let i = sheet.cssRules.length - 1; i >= 0; i--) if (sheet.cssRules[i].media) sheet.deleteRule(i);
+const marks = data.marks, total = data.total;
+let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, shown = -1, speed = 1, clock = 0, last = performance.now();
+
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const film = () => picture.getAnimations({ subtree: true });
+$("title").textContent = data.title;
+$("seek").max = total;
+if (!data.steps.length) {  // a race: only the picture
+  $("run").hidden = true;
+  $("note").textContent = "There is nothing private on this page: no prompts, answers or results.";
+}
+
+function place(t) {
+  clock = Math.max(0, Math.min(total - 0.001, t));
+  for (const a of film()) { a.pause(); a.currentTime = clock * 1000; }
+  $("seek").value = clock;
+  $("seek").setAttribute("aria-valuetext", `${clock.toFixed(0)} of ${total.toFixed(0)} seconds`);
+}
+const markAt = (t) => { let i = 0; while (i + 1 < marks.length && marks[i + 1][2] <= t) i++; return i; };
+const stepAt = (t) => {
+  const [first, end, start] = marks[markAt(t)] || [1, 1, 0];
+  const next = (marks[markAt(t) + 1] || [0, 0, total])[2];
+  return Math.min(end, first + Math.floor((end - first + 1) * Math.max(0, t - start) / (next - start))) - 1;
+};
+const momentOf = (i) => {
+  const k = marks.findIndex(([a, b]) => i + 1 >= a && i + 1 <= b);
+  const [a, b, start] = marks[k], next = (marks[k + 1] || [0, 0, total])[2];
+  return start + (next - start) * (i + 1 - a) / (b - a + 1) + 0.01;
+};
+function play(on) { playing = on; last = performance.now(); $("play").textContent = on ? "Pause" : "Play"; }
+
+function detail(i) {
+  if (i === shown || !data.steps[i]) return;
+  shown = i;
+  const s = data.steps[i], box = $("detail");
+  box.replaceChildren(el("h2", { textContent: `Step ${i + 1} of ${data.steps.length}` }), el("p", { className: "muted", textContent: s.facts }));
+  const part = (name, text, cls = "") => text && box.append(el("h3", { textContent: name, className: cls }), el("pre", { textContent: text, tabIndex: 0 }));
+  for (const c of s.calls) {
+    part("What it was asked", c.asked);
+    part("The AI service gave an error", c.error, "bad");
+    part("What it said", c.said || (c.tools.length || c.error ? "" : "(nothing)"));
+    part("This answer was cut off", c.cut && "It reached the limit on how long an answer can be. Give it more room, for example with a higher max_tokens.", "bad");
+    for (const t of c.tools) {
+      part(`Used ${t.name}`, t.args);
+      part(t.ok === null ? "No result was recorded" : t.ok ? "It got back" : "It got back an error", t.result || (t.ok === null ? "" : "(nothing)"), t.ok === false ? "bad" : t.ok ? "good" : "");
+    }
+  }
+  part(s.ended && "How it ended", s.ended, "bad");
+  document.querySelectorAll("#steps button").forEach((b, k) => k === i ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current"));
+  const now = document.querySelector("#steps [aria-current]"), list = $("steps");
+  if (now) list.scrollTop = Math.max(0, now.offsetTop - list.offsetTop - list.clientHeight / 3);
+}
+
+const go = (i) => { play(false); place(momentOf(i)); detail(i); $("status").textContent = ""; };
+data.steps.forEach((s, i) => {
+  const b = el("button", { type: "button" }, `${i + 1}. ${s.title}`, el("small", { textContent: s.facts }));
+  if (s.bad) b.classList.add("bad");
+  b.onclick = () => go(i);
+  $("steps").append(el("li", {}, b));
+});
+const wrong = data.steps.flatMap((s, i) => s.bad || s.ended ? [i] : []);
+let at = -1;
+$("wrong").hidden = !wrong.length;
+$("wrong").textContent = "Show what went wrong" + (wrong.length > 1 ? ` (${wrong.length})` : "");
+$("wrong").onclick = () => {
+  at = (at + 1) % wrong.length;
+  go(wrong[at]);
+  $("status").textContent = `${at + 1} of ${wrong.length}: step ${wrong[at] + 1}`;
+};
+$("play").onclick = () => play(!playing);
+$("seek").oninput = (e) => { play(false); place(+e.target.value); detail(stepAt(clock)); };
+$("speed").onchange = (e) => { speed = +e.target.value; };
+
+const save = (blob, name) => { const a = el("a", { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); };
+$("svg").onclick = () => save(new Blob([original], { type: "image/svg+xml" }), "cartoon.svg");
+
+__FILM__
+$("video").onclick = async () => {
+  play(false);
+  $("video").disabled = true;
+  try {
+    const video = await filmCartoon(original, total, (part) => { $("status").textContent = `Filming: ${Math.round(100 * part)}%. Keep this tab open.`; });
+    const name = video.type === "video/mp4" ? "cartoon.mp4" : "cartoon.webm";
+    save(video, name);
+    $("status").textContent = `Saved ${name}.`;
+  } catch (e) {
+    $("status").textContent = `The video couldn't be made in this browser (${e.message}). The picture still works.`;
+  }
+  $("video").disabled = false;
+};
+
+addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input,select,pre")) return;
+  if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); play(!playing); }
+  const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (move && data.steps.length) { e.preventDefault(); go(Math.max(0, Math.min(data.steps.length - 1, shown + move))); }
+});
+
+play(playing);
+place(0);
+detail(0);
+requestAnimationFrame(function tick(now) {
+  if (playing) {
+    const t = clock + (now - last) / 1000 * speed;
+    place(t >= total ? 0 : t);
+    detail(stepAt(clock));
+  }
+  last = now;
+  requestAnimationFrame(tick);
+});
+</script>
+</body>
+</html>

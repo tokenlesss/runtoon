@@ -1,0 +1,66 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "runtoon"
+version = "0.1.0"
+description = "Turns your AI agent's run into a short cartoon that plays by itself, in one picture file. None of your prompts or data are in it, so it's safe to share."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Tokenless" }]
+keywords = ["ai", "agents", "llm", "visualization", "replay", "animation", "svg", "claude-code", "codex", "beginner"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Software Development :: Debuggers",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/tokenlesss/runtoon"
+Issues = "https://github.com/tokenlesss/runtoon/issues"
+Changelog = "https://github.com/tokenlesss/runtoon/blob/main/CHANGELOG.md"
+
+[project.scripts]
+runtoon = "runtoon.__main__:main"
+
+[dependency-groups]
+dev = ["pytest", "ruff", "anthropic", "openai", "httpx", "httpx2", "requests"]
+sdks = ["aiohttp", "boto3", "google-genai", "groq", "langchain-anthropic", "langchain-openai", "litellm", "mistralai", "ollama", "openai-agents", "playwright", "pydantic-ai-slim"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/runtoon"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/README.md", "/AGENTS.md", "/CHANGELOG.md", "/LICENSE"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 160
+
+[tool.ruff.lint]
+# A recorder must never break the program it watches, so it catches everything on purpose.
+extend-ignore = ["BLE001", "S110", "FURB167"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B", "PLR"]
+"src/runtoon/_art.py" = ["E501"]
+"src/runtoon/_first/*" = ["UP036"]  # it also runs on Pythons that are too old, to say so
+"src/runtoon/_draw.py" = ["E501"]
+"src/runtoon/_page.py" = ["E501"]
+"src/runtoon/_race.py" = ["E501"]
