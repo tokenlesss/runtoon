@@ -6,6 +6,10 @@ Turns your AI agent's run into a short cartoon. It's one picture file that plays
 
 *An example with made-up data. To try it on your own computer, run `uvx runtoon demo`. You need no API key for that.*
 
+<video src="https://github.com/user-attachments/assets/4a9df1ec-3d5e-4da3-8301-2fc9337549bd" controls width="720">
+  <a href="https://github.com/user-attachments/assets/4a9df1ec-3d5e-4da3-8301-2fc9337549bd"><img src="https://raw.githubusercontent.com/tokenlesss/runtoon/main/docs/video.png" alt="Watch the video, 45 seconds: runtoon turns an agent's run into a short cartoon." width="720"></a>
+</video>
+
 ## Your own Python agent
 
 Put `uvx runtoon run` in front of what you usually type:
